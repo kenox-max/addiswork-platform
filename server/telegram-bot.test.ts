@@ -4,6 +4,7 @@ import {
   escapeTelegramHtml,
   formatJobAlertHtml,
   formatSalaryRange,
+  getActivePublicSiteUrl,
   isPrivateOrPreviewUrl,
 } from './telegram-bot';
 
@@ -14,6 +15,12 @@ describe('Telegram Bot Engine Helpers', () => {
     expect(isPrivateOrPreviewUrl('http://localhost:3000')).toBe(true);
     expect(isPrivateOrPreviewUrl(undefined)).toBe(true);
     expect(isPrivateOrPreviewUrl('https://addiswork-platform.onrender.com')).toBe(false);
+    expect(isPrivateOrPreviewUrl('https://addiswork-platform.vercel.app')).toBe(false);
+  });
+
+  it('resolves public site URL cleanly without leaking preview URLs', () => {
+    expect(getActivePublicSiteUrl('https://addiswork-platform.vercel.app/')).toBe('https://addiswork-platform.vercel.app');
+    expect(getActivePublicSiteUrl('https://ais-dev-abc.europe-west2.run.app')).toBe('https://addiswork-platform.vercel.app');
   });
 
   it('escapes HTML special characters safely for Telegram HTML parse mode', () => {

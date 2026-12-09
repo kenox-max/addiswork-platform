@@ -12,6 +12,7 @@ import {
   autoStartTelegramBot,
   callTelegramApi,
   formatJobAlertHtml,
+  getActivePublicSiteUrl,
   handleTelegramUpdate,
   isPrivateOrPreviewUrl,
   isPublicMiniAppUrl,
@@ -186,13 +187,16 @@ function resolvePublicAppUrl(req: Request): string | undefined {
   return undefined;
 }
 
-function resolveMiniAppUrl(req: Request): string | undefined {
+function resolveMiniAppUrl(req: Request): string {
   const miniAppConfigured = process.env.MINI_APP_URL?.trim();
   if (miniAppConfigured && isPublicMiniAppUrl(miniAppConfigured)) {
     return miniAppConfigured.replace(/\/+$/, '');
   }
   const pub = resolvePublicAppUrl(req);
-  return isPublicMiniAppUrl(pub) ? pub : undefined;
+  if (isPublicMiniAppUrl(pub)) {
+    return pub!;
+  }
+  return getActivePublicSiteUrl();
 }
 
 async function startServer() {
@@ -477,7 +481,7 @@ async function startServer() {
     if (botToken && req.body) {
       await handleTelegramUpdate(req.body, {
         botToken,
-        appUrl: resolvePublicAppUrl(req),
+        appUrl: resolveMiniAppUrl(req),
       }).catch((e) => console.error('Telegram webhook handler error:', e));
     }
 

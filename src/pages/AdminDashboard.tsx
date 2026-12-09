@@ -848,7 +848,7 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                 type="url"
                 value={miniAppUrlInput}
                 onChange={(e) => setMiniAppUrlInput(e.target.value)}
-                placeholder={tgStatus?.menuButton?.web_app?.url || 'https://addiswork-platform.onrender.com'}
+                placeholder={tgStatus?.menuButton?.web_app?.url || 'https://addiswork-platform.vercel.app'}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-xs"
               />
               <p className="text-slate-500">

@@ -224,8 +224,26 @@ const BOT_COMMANDS = [
   { command: 'help', description: 'List available AddisWork Bot commands' },
 ];
 
+export const DEFAULT_PUBLIC_APP_URL = 'https://addiswork-platform.vercel.app';
+let runtimeMiniAppUrl: string | undefined;
+
 export function isPublicMiniAppUrl(url?: string | null): boolean {
   return Boolean(url && url.startsWith('https://') && !isPrivateOrPreviewUrl(url));
+}
+
+export function getActivePublicSiteUrl(explicitUrl?: string | null): string {
+  const candidates = [
+    explicitUrl?.trim(),
+    runtimeMiniAppUrl,
+    process.env.MINI_APP_URL?.trim(),
+    process.env.APP_URL?.trim(),
+  ];
+  for (const c of candidates) {
+    if (isPublicMiniAppUrl(c)) {
+      return c!.replace(/\/+$/, '');
+    }
+  }
+  return DEFAULT_PUBLIC_APP_URL;
 }
 
 export async function setupTelegramBot(
@@ -262,7 +280,10 @@ export async function setupTelegramBot(
 
   let menuButtonConfigured = false;
   let menuButtonError: string | undefined;
-  const resolvedMiniApp = miniAppUrl?.trim() || process.env.MINI_APP_URL?.trim();
+  if (miniAppUrl && isPublicMiniAppUrl(miniAppUrl)) {
+    runtimeMiniAppUrl = miniAppUrl.replace(/\/+$/, '');
+  }
+  const resolvedMiniApp = getActivePublicSiteUrl(miniAppUrl);
   if (isPublicMiniAppUrl(resolvedMiniApp)) {
     const menuResp = await callTelegramApi(botToken, 'setChatMenuButton', {
       menu_button: {
@@ -520,7 +541,7 @@ export function startTelegramPollingLoop(botToken: string): void {
             }
             await handleTelegramUpdate(upd, {
               botToken,
-              appUrl: process.env.MINI_APP_URL || process.env.APP_URL,
+              appUrl: getActivePublicSiteUrl(),
             });
           }
         }
@@ -541,6 +562,7 @@ export async function autoStartTelegramBot(): Promise<void> {
   const explicitPolling = process.env.TELEGRAM_BOT_POLLING === 'true';
   const appUrl = process.env.APP_URL?.trim();
   const isPublicHost = Boolean(appUrl && appUrl.startsWith('https://') && !isPrivateOrPreviewUrl(appUrl));
+  const activePublicSite = getActivePublicSiteUrl();
 
   try {
     const webhookInfo = await callTelegramApi<{ url?: string; last_error_message?: string }>(botToken, 'getWebhookInfo');
@@ -552,14 +574,21 @@ export async function autoStartTelegramBot(): Promise<void> {
         await callTelegramApi(botToken, 'deleteWebhook', { drop_pending_updates: true });
       }
       await callTelegramApi(botToken, 'setMyCommands', { commands: BOT_COMMANDS }).catch(() => undefined);
+      await callTelegramApi(botToken, 'setChatMenuButton', {
+        menu_button: {
+          type: 'web_app',
+          text: 'Open App',
+          web_app: { url: activePublicSite },
+        },
+      }).catch(() => undefined);
       startTelegramPollingLoop(botToken);
       return;
     }
 
-    // Public HTTPS host (e.g. Render) — ensure commands and webhook are active
+    // Public HTTPS host (e.g. Render) — ensure commands, menu button, and webhook are active
     const targetWebhook = `${appUrl!.replace(/\/+$/, '')}/api/telegram/webhook`;
     if (existingWebhookUrl !== targetWebhook) {
-      await setupTelegramBot(botToken, targetWebhook, process.env.TELEGRAM_WEBHOOK_SECRET, 'webhook');
+      await setupTelegramBot(botToken, targetWebhook, process.env.TELEGRAM_WEBHOOK_SECRET, 'webhook', activePublicSite);
     }
   } catch (err) {
     console.error('Telegram bot startup check failed:', err);

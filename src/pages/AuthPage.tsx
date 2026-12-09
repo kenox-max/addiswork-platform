@@ -239,7 +239,15 @@ export function AuthPage({ mode, onNavigate }: AuthPageProps) {
       showToast('Signed in successfully', 'success');
       onNavigate('jobs');
     } catch (e: unknown) {
-      setErrorMsg(e instanceof Error ? e.message : 'Google Sign-In failed');
+      const msg = e instanceof Error ? e.message : 'Google Sign-In failed';
+      if (msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setErrorMsg(
+          `Firebase blocked this domain (${host}). Add "${host}" (without https://) to Firebase Console > Authentication > Settings > Authorized domains for project gen-lang-client-0868578748.`,
+        );
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setBusy(false);
     }
