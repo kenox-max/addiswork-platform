@@ -1,0 +1,6 @@
+{
+  "name": "AddisWork — Ethiopian Job Application Platform",
+  "description": "Full-stack Ethiopian job discovery, verified employer recruitment, A4 CV builder with PDF export, application tracker, Telegram job alerts, and ETB monetization platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
