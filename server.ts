@@ -14,6 +14,7 @@ import {
   formatJobAlertHtml,
   handleTelegramUpdate,
   isPrivateOrPreviewUrl,
+  isPublicMiniAppUrl,
   isTelegramPollingActive,
   sendTelegramMessage,
   setupTelegramBot,
@@ -185,6 +186,15 @@ function resolvePublicAppUrl(req: Request): string | undefined {
   return undefined;
 }
 
+function resolveMiniAppUrl(req: Request): string | undefined {
+  const miniAppConfigured = process.env.MINI_APP_URL?.trim();
+  if (miniAppConfigured && isPublicMiniAppUrl(miniAppConfigured)) {
+    return miniAppConfigured.replace(/\/+$/, '');
+  }
+  const pub = resolvePublicAppUrl(req);
+  return isPublicMiniAppUrl(pub) ? pub : undefined;
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -312,12 +322,13 @@ async function startServer() {
     }
 
     try {
-      const [me, webhookInfo] = await Promise.all([
+      const [me, webhookInfo, menuBtn] = await Promise.all([
         callTelegramApi<{ id: number; username: string; first_name: string }>(botToken, 'getMe'),
         callTelegramApi<{ url: string; pending_update_count: number; last_error_message?: string }>(
           botToken,
           'getWebhookInfo',
         ),
+        callTelegramApi<{ type: string; text?: string; web_app?: { url: string } }>(botToken, 'getChatMenuButton'),
       ]);
       const pollingActive = isTelegramPollingActive();
       const activeWebhookUrl = webhookInfo.ok ? webhookInfo.result?.url || '' : '';
@@ -331,6 +342,7 @@ async function startServer() {
         bot: me.ok ? me.result : null,
         botError: !me.ok ? me.description : undefined,
         webhook: webhookInfo.ok ? webhookInfo.result : null,
+        menuButton: menuBtn.ok ? menuBtn.result : null,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to inspect Telegram bot';
@@ -338,7 +350,7 @@ async function startServer() {
     }
   });
 
-  // Telegram Bot Command Menu & Webhook/Polling Registration (Admin Only)
+  // Telegram Bot Command Menu, Mini App Menu Button & Webhook/Polling Registration (Admin Only)
   app.post('/api/telegram/setup', rateLimit(10, 60_000), requireFirebaseAuth, requireAdminAuth, async (req, res) => {
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     if (!botToken) {
@@ -350,11 +362,24 @@ async function startServer() {
     const rawMode = req.body?.mode;
     const mode: 'auto' | 'webhook' | 'polling' =
       rawMode === 'webhook' || rawMode === 'polling' ? rawMode : 'auto';
+    const rawMiniAppUrl = typeof req.body?.miniAppUrl === 'string' ? req.body.miniAppUrl.trim() : '';
+    if (rawMiniAppUrl && !isPublicMiniAppUrl(rawMiniAppUrl)) {
+      return res.status(400).json({
+        error: 'Mini App URL must be a public https:// URL (for example your Render URL, not localhost or ais-dev preview).',
+      });
+    }
     const appUrl = resolvePublicAppUrl(req);
     const webhookUrl = appUrl ? `${appUrl}/api/telegram/webhook` : undefined;
+    const effectiveMiniAppUrl = rawMiniAppUrl || resolveMiniAppUrl(req);
     try {
-      const result = await setupTelegramBot(botToken, webhookUrl, process.env.TELEGRAM_WEBHOOK_SECRET, mode);
-      return res.json({ ...result, webhookUrl: webhookUrl || null });
+      const result = await setupTelegramBot(
+        botToken,
+        webhookUrl,
+        process.env.TELEGRAM_WEBHOOK_SECRET,
+        mode,
+        effectiveMiniAppUrl,
+      );
+      return res.json({ ...result, webhookUrl: webhookUrl || null, miniAppUrl: effectiveMiniAppUrl || null });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to configure Telegram bot';
       return res.status(502).json({ error: msg });
@@ -375,10 +400,10 @@ async function startServer() {
       });
     }
 
-    const appUrl = resolvePublicAppUrl(req);
-    const text = formatJobAlertHtml(parsed.data.job, appUrl);
-    const inlineKeyboard = appUrl
-      ? [[{ text: 'View & Apply on AddisWork', url: appUrl }]]
+    const miniAppUrl = resolveMiniAppUrl(req);
+    const text = formatJobAlertHtml(parsed.data.job, miniAppUrl);
+    const inlineKeyboard = isPublicMiniAppUrl(miniAppUrl)
+      ? [[{ text: 'Open & Apply in AddisWork', web_app: { url: miniAppUrl! } }]]
       : undefined;
 
     let sent = 0;

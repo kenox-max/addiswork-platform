@@ -22,12 +22,15 @@ describe('Telegram Bot Engine Helpers', () => {
     );
   });
 
-  it('builds welcome reply containing Chat ID and inline keyboard', () => {
+  it('builds welcome reply containing Chat ID and Mini App web_app keyboard for public HTTPS URLs', () => {
     const reply = buildBotWelcomeReply(99887766, 'Dawit', 'https://addiswork.et');
     expect(reply.text).toContain('99887766');
     expect(reply.text).toContain('Selam Dawit');
     expect(reply.inlineKeyboard.length).toBe(2);
-    expect(reply.inlineKeyboard[1][0].url).toBe('https://addiswork.et');
+    expect(reply.inlineKeyboard[1][0].web_app?.url).toBe('https://addiswork.et');
+
+    const previewReply = buildBotWelcomeReply(1122, 'Sara', 'https://ais-dev-abc.europe-west2.run.app');
+    expect(previewReply.inlineKeyboard.length).toBe(1);
   });
 
   it('formats salary range and job alert HTML cards safely', () => {

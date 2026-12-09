@@ -13,6 +13,7 @@ import type {
 } from '../types/platform.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
+import { getTelegramMiniAppUser } from '../lib/telegram-webapp.ts';
 import {
   ETHIOPIAN_CITIES,
   EXPERIENCE_LEVELS,
@@ -95,11 +96,12 @@ export function SeekerDashboard({
 
   useEffect(() => {
     if (!user) return;
+    const tgMiniUser = getTelegramMiniAppUser();
     void fetchTelegramAlert(user.uid).then((cfg) => {
       if (cfg) {
         setTgConfig(cfg);
-        setTgUsername(cfg.telegramUsername || '');
-        setTgChatId(cfg.chatId || '');
+        setTgUsername(cfg.telegramUsername || (tgMiniUser?.username ? `@${tgMiniUser.username}` : ''));
+        setTgChatId(cfg.chatId || (tgMiniUser?.id ? String(tgMiniUser.id) : ''));
         setTgFrequency(cfg.frequency);
         setTgCategories(cfg.categories || []);
         setTgCities(cfg.cities || []);
@@ -107,6 +109,9 @@ export function SeekerDashboard({
         setTgEnabled(cfg.enabled);
         setTgDeadlines(cfg.notifyDeadlines);
         setTgStatusAlerts(cfg.notifyStatusUpdates);
+      } else if (tgMiniUser) {
+        if (tgMiniUser.username) setTgUsername(`@${tgMiniUser.username}`);
+        setTgChatId(String(tgMiniUser.id));
       }
     });
     void fetchUserPayments(user.uid).then(setPayments);

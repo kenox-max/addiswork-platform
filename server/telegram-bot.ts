@@ -20,6 +20,7 @@ export interface TelegramInlineButton {
   text: string;
   url?: string;
   callback_data?: string;
+  web_app?: { url: string };
 }
 
 export interface TelegramSendOptions {
@@ -223,11 +224,16 @@ const BOT_COMMANDS = [
   { command: 'help', description: 'List available AddisWork Bot commands' },
 ];
 
+export function isPublicMiniAppUrl(url?: string | null): boolean {
+  return Boolean(url && url.startsWith('https://') && !isPrivateOrPreviewUrl(url));
+}
+
 export async function setupTelegramBot(
   botToken: string,
   webhookUrl?: string,
   secretToken?: string,
   mode: 'auto' | 'webhook' | 'polling' = 'auto',
+  miniAppUrl?: string,
 ) {
   const commandsResult = await callTelegramApi(botToken, 'setMyCommands', {
     commands: BOT_COMMANDS,
@@ -254,6 +260,21 @@ export async function setupTelegramBot(
     webhookResult = await callTelegramApi(botToken, 'setWebhook', body);
   }
 
+  let menuButtonConfigured = false;
+  let menuButtonError: string | undefined;
+  const resolvedMiniApp = miniAppUrl?.trim() || process.env.MINI_APP_URL?.trim();
+  if (isPublicMiniAppUrl(resolvedMiniApp)) {
+    const menuResp = await callTelegramApi(botToken, 'setChatMenuButton', {
+      menu_button: {
+        type: 'web_app',
+        text: 'Open App',
+        web_app: { url: resolvedMiniApp },
+      },
+    });
+    menuButtonConfigured = menuResp.ok;
+    if (!menuResp.ok) menuButtonError = menuResp.description;
+  }
+
   const me = await callTelegramApi<{ id: number; username: string; first_name: string }>(botToken, 'getMe');
   const webhookInfo = await callTelegramApi<{ url: string; pending_update_count: number; last_error_message?: string }>(
     botToken,
@@ -266,6 +287,8 @@ export async function setupTelegramBot(
     commandsConfigured: commandsResult.ok,
     webhookConfigured: webhookResult?.ok ?? false,
     webhookError: webhookResult && !webhookResult.ok ? webhookResult.description : undefined,
+    menuButtonConfigured,
+    menuButtonError,
     bot: me.ok ? me.result : null,
     webhook: webhookInfo.ok ? webhookInfo.result : null,
   };
@@ -296,8 +319,8 @@ export function buildBotWelcomeReply(chatId: string | number, firstName?: string
       { text: 'CV Tips', callback_data: 'cmd_tips' },
     ],
   ];
-  if (appUrl && appUrl.startsWith('https://')) {
-    inlineKeyboard.push([{ text: 'Open AddisWork Platform', url: appUrl }]);
+  if (isPublicMiniAppUrl(appUrl)) {
+    inlineKeyboard.push([{ text: 'Open AddisWork App', web_app: { url: appUrl! } }]);
   }
 
   return { text, inlineKeyboard };
@@ -428,8 +451,8 @@ async function sendLatestJobsToChat(
   );
 
   const inlineKeyboard: TelegramInlineButton[][] = [];
-  if (appUrl && appUrl.startsWith('https://')) {
-    inlineKeyboard.push([{ text: 'Apply on AddisWork', url: appUrl }]);
+  if (isPublicMiniAppUrl(appUrl)) {
+    inlineKeyboard.push([{ text: 'Open & Apply in AddisWork', web_app: { url: appUrl! } }]);
   }
 
   await sendTelegramMessage(botToken, {
@@ -497,7 +520,7 @@ export function startTelegramPollingLoop(botToken: string): void {
             }
             await handleTelegramUpdate(upd, {
               botToken,
-              appUrl: process.env.APP_URL,
+              appUrl: process.env.MINI_APP_URL || process.env.APP_URL,
             });
           }
         }

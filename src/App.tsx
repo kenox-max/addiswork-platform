@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { ToastProvider, useToast } from './context/ToastContext.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { initTelegramMiniApp } from './lib/telegram-webapp.ts';
 import { Navbar, type AppRoute } from './components/Navbar.tsx';
 import { Footer } from './components/Footer.tsx';
 import { LandingPage } from './pages/LandingPage.tsx';
@@ -106,6 +107,7 @@ function PlatformShell() {
   }, [authReady, user]);
 
   useEffect(() => {
+    initTelegramMiniApp();
     void loadPublicData();
   }, [loadPublicData]);
 

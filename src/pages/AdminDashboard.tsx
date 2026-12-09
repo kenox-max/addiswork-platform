@@ -95,8 +95,10 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
     bot?: { id: number; username: string; first_name: string } | null;
     botError?: string;
     webhook?: { url: string; pending_update_count: number; last_error_message?: string } | null;
+    menuButton?: { type: string; text?: string; web_app?: { url: string } } | null;
   } | null>(null);
   const [tgBusy, setTgBusy] = useState(false);
+  const [miniAppUrlInput, setMiniAppUrlInput] = useState('');
   const [broadcastJobId, setBroadcastJobId] = useState('');
 
   useEffect(() => {
@@ -817,6 +819,12 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                   {tgStatus?.webhook?.url || 'None (using direct polling)'}
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-slate-600 shrink-0">Mini App Button</span>
+                <span className="font-mono text-slate-800 truncate">
+                  {tgStatus?.menuButton?.web_app?.url || 'Not configured'}
+                </span>
+              </div>
               {tgStatus?.webhook?.last_error_message && (
                 <p className="text-red-700">Last Telegram error: {tgStatus.webhook.last_error_message}</p>
               )}
@@ -831,6 +839,22 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                 <p>4. Return here and click <strong>Activate Bot</strong>.</p>
               </div>
             )}
+
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-slate-900">
+                Telegram Mini App (&ldquo;Open&rdquo; Button) Public HTTPS URL
+              </label>
+              <input
+                type="url"
+                value={miniAppUrlInput}
+                onChange={(e) => setMiniAppUrlInput(e.target.value)}
+                placeholder={tgStatus?.menuButton?.web_app?.url || 'https://addiswork-platform.onrender.com'}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-xs"
+              />
+              <p className="text-slate-500">
+                Sets the chat-bar <strong>Open App</strong> button via Bot API. To add the blue <strong>Open</strong> pill in the Telegram chat list, also open <span className="font-mono">@BotFather</span> &gt; <span className="font-mono">/mybots</span> &gt; <strong>Bot Settings</strong> &gt; <strong>Configure Mini App</strong> &gt; <strong>Enable Mini App</strong> with this URL.
+              </p>
+            </div>
 
             <div className="space-y-1.5 text-slate-600">
               <p className="font-semibold text-slate-900">Built-in Bot Commands Ready to Register:</p>
@@ -848,7 +872,10 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                     const resp = await fetch('/api/telegram/setup', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                      body: JSON.stringify({ mode: 'auto' }),
+                      body: JSON.stringify({
+                        mode: 'auto',
+                        ...(miniAppUrlInput.trim() ? { miniAppUrl: miniAppUrlInput.trim() } : {}),
+                      }),
                     });
                     const data = await resp.json();
                     if (!resp.ok) throw new Error(data.error || 'Setup failed');
@@ -860,9 +887,11 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                     }
                     await loadTelegramStatus();
                     showToast(
-                      data.mode === 'polling'
-                        ? 'Bot commands registered & Live Polling Mode started!'
-                        : 'Bot commands & Webhook activated!',
+                      data.menuButtonConfigured
+                        ? 'Bot & Mini App "Open" button activated!'
+                        : data.mode === 'polling'
+                          ? 'Bot commands registered & Live Polling Mode started!'
+                          : 'Bot commands & Webhook activated!',
                       'success',
                     );
                   } catch (err: unknown) {
@@ -873,7 +902,7 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                 }}
                 className="px-4 py-2 bg-blue-800 text-white rounded-lg font-medium hover:bg-blue-900 disabled:opacity-50 cursor-pointer"
               >
-                {tgBusy ? 'Configuring...' : 'Activate Bot (Auto Mode)'}
+                {tgBusy ? 'Configuring...' : 'Activate Bot & Mini App'}
               </button>
               <button
                 type="button"
@@ -885,7 +914,10 @@ export function AdminDashboard({ settings, plans, onRefreshGlobal }: AdminDashbo
                     const resp = await fetch('/api/telegram/setup', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                      body: JSON.stringify({ mode: 'polling' }),
+                      body: JSON.stringify({
+                        mode: 'polling',
+                        ...(miniAppUrlInput.trim() ? { miniAppUrl: miniAppUrlInput.trim() } : {}),
+                      }),
                     });
                     const data = await resp.json();
                     if (!resp.ok) throw new Error(data.error || 'Failed to switch to polling');
